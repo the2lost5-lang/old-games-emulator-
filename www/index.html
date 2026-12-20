@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Old_Games_emulator.html – Lemuroid Style Emulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        lemu: {
+                            bg: '#121316',
+                            surface: '#191A1F',
+                            card: '#1E2025',
+                            cardHover: '#26282F',
+                            border: '#2E3138',
+                            pill: '#9CA0B0',
+                            accent: '#B4C5FF',
+                            accentDark: '#1A2B56',
+                            text: '#E3E2E6',
+                            textMuted: '#90909A'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { background: #121316; color: #E3E2E6; font-family: 'Inter', sans-serif; margin: 0; overflow-x: hidden; }
+        .nav-item.active .nav-pill { background: #A2A6B8; color: #121316; }
+        .nav-item.active .nav-label { color: #E3E2E6; font-weight: 600; }
+        #emulator-overlay { position: fixed; inset: 0; background: #000; z-index: 100; display: none; flex-direction: column; }
+        #emulator-overlay.active { display: flex; }
+        #modal-backdrop { display: none; }
+        #modal-backdrop.is-open { display: flex; }
+        .m3-switch { position: relative; display: inline-block; width: 52px; height: 32px; flex-shrink: 0; }
+        .m3-switch input { opacity: 0; width: 0; height: 0; }
+        .m3-slider { position: absolute; inset: 0; background: #2A2C33; border: 2px solid #8E9099; border-radius: 9999px; transition: .2s; cursor: pointer; }
+        .m3-slider:before { content: ""; position: absolute; width: 16px; height: 16px; left: 6px; bottom: 6px; background: #8E9099; border-radius: 50%; transition: .2s; }
+        input:checked + .m3-slider { background: #B4C5FF; border-color: #B4C5FF; }
+        input:checked + .m3-slider:before { transform: translateX(20px); width: 22px; height: 22px; left: 3px; bottom: 3px; background: #1A2B56; }
+        .filter-crt::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,.28) 50%); background-size: 100% 3px; pointer-events: none; z-index: 10; }
+        .filter-lcd::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(0,0,0,.25) 1px, transparent 0); background-size: 3px 3px; pointer-events: none; z-index: 10; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-lemu-bg text-lemu-text">
+    <header id="top-bar" class="sticky top-0 z-30 bg-lemu-bg/95 backdrop-blur-md px-4 py-3.5 flex items-center justify-between max-w-4xl w-full mx-auto">
+        <div id="header-title-container" class="flex items-center gap-2.5 flex-1 min-w-0">
+            <h1 id="page-title" class="text-[22px] font-normal tracking-tight truncate">Old Games Emulator</h1>
+            <button type="button" id="btn-header-profile" class="flex items-center gap-1.5 bg-lemu-card hover:bg-lemu-cardHover border border-lemu-border px-2.5 py-1 rounded-full text-xs text-lemu-accent shrink-0 cursor-pointer">
+                <span id="header-profile-avatar" class="w-4 h-4 rounded-full bg-lemu-accent text-lemu-accentDark font-bold flex items-center justify-center text-[10px]">S1</span>
+                <span id="header-profile-name" class="max-w-[85px] truncate font-medium">Spieler 1</span>
+            </button>
+        </div>
+        <div id="header-search-container" class="hidden flex-1 mr-3">
+            <div class="relative flex items-center bg-[#25272E] rounded-full px-4 py-2.5">
+                <input id="search-input" type="text" placeholder="Spielsuche..." class="bg-transparent border-none outline-none text-sm text-lemu-text placeholder-lemu-textMuted w-full">
+                <button type="button" id="search-clear-btn" class="hidden text-lemu-textMuted hover:text-white ml-2 cursor-pointer">✕</button>
+            </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+            <button type="button" id="btn-top-add-rom" title="ROMs / ZIPs sammeln" class="p-2.5 rounded-full hover:bg-lemu-card text-lemu-accent cursor-pointer">＋</button>
+            <button type="button" id="btn-top-info" title="Info" class="p-2.5 rounded-full hover:bg-lemu-card text-lemu-text cursor-pointer">i</button>
+            <button type="button" id="settings-btn" title="Einstellungen" class="p-2.5 rounded-full hover:bg-lemu-card text-lemu-text cursor-pointer">⚙</button>
+        </div>
+    </header>
+
+    <input type="file" id="rom-file-input" multiple accept=".gba,.gbc,.gb,.nes,.unf,.unif,.sfc,.smc,.n64,.z64,.v64,.md,.gen,.smd,.bin,.iso,.cue,.chd,.cso,.pbp,.nds,.sms,.gg,.cdi,.gdi,.ccd,.mds,.32x,.3do,.col,.vb,.vboy,.a26,.a52,.a78,.j64,.jag,.lnx,.neo,.ngp,.ngc,.ws,.wsc,.pce,.7z,.zip,application/zip" class="hidden">
+    <input type="file" id="rom-folder-input" webkitdirectory directory multiple class="hidden">
+    <input type="file" id="bios-file-input" multiple class="hidden">
+
+    <main id="drop-zone" class="flex-1 max-w-4xl w-full mx-auto px-4 pb-28 space-y-6">
+        <div id="staging-bar" class="hidden mt-2 bg-lemu-card border border-lemu-accent/40 rounded-2xl p-3.5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="staging-count-badge" class="bg-lemu-accent text-lemu-accentDark text-xs font-bold px-2.5 py-0.5 rounded-full">0 aktiv</span>
+                    <span id="staging-active-label" class="text-xs text-lemu-text truncate">Dateien</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" id="btn-staging-prev" class="px-2.5 py-1 rounded-full bg-[#2A2D35] text-xs cursor-pointer">‹</button>
+                    <button type="button" id="btn-staging-next" class="px-2.5 py-1 rounded-full bg-[#2A2D35] text-xs cursor-pointer">›</button>
+                    <button type="button" id="btn-staging-add-more" class="text-xs bg-[#2A2D35] text-lemu-accent px-2.5 py-1.5 rounded-full cursor-pointer">+ Mehr</button>
+                    <button type="button" id="btn-staging-cancel" class="text-xs text-lemu-textMuted hover:text-rose-400 px-2 py-1.5 cursor-pointer">Verwerfen</button>
+                    <button type="button" id="btn-staging-done" class="text-xs bg-emerald-400 text-slate-950 font-bold px-3.5 py-1.5 rounded-full cursor-pointer">Fertig</button>
+                </div>
+            </div>
+            <div id="staging-chips-row" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+            <div id="staging-progress-wrap" class="hidden space-y-1">
+                <div class="flex justify-between text-[11px] text-lemu-textMuted">
+                    <span id="staging-progress-text">Lade...</span>
+                    <span id="staging-progress-pct">0%</span>
+                </div>
+                <div class="w-full h-1.5 bg-[#2A2D35] rounded-full overflow-hidden">
+                    <div id="staging-progress-bar" class="h-full bg-lemu-accent transition-all" style="width:0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <section id="view-home" class="space-y-7 pt-2">
+            <div id="empty-library-banner" class="bg-lemu-card border border-lemu-border rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <h2 class="text-base font-semibold">Konsolen-ROMs & ZIPs laden</h2>
+                    <p class="text-xs text-lemu-textMuted">Dateien werden komplett ohne Zerlegen geladen. Für große Disc-Images (z. B. Ridge Racer) im Browser ggf. direkt per Ordner-Picker oder später in der APK nutzen.</p>
+                </div>
+                <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                    <button type="button" id="btn-banner-pick-rom" class="flex-1 sm:flex-initial bg-lemu-accent text-lemu-accentDark font-semibold text-xs px-4 py-2.5 rounded-full cursor-pointer">Dateien wählen</button>
+                    <button type="button" id="btn-banner-pick-folder" class="flex-1 sm:flex-initial bg-[#2A2D35] hover:bg-[#343842] text-lemu-text font-medium text-xs px-4 py-2.5 rounded-full cursor-pointer">Ordner wählen</button>
+                </div>
+            </div>
+
+            <div>
+                <h2 class="text-sm font-medium mb-3">Verlauf</h2>
+                <div id="home-recent-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+                <p id="home-recent-empty" class="text-xs text-lemu-textMuted py-3">Noch keine Spiele im Verlauf.</p>
+            </div>
+
+            <div>
+                <h2 class="text-sm font-medium mb-3">Favoriten</h2>
+                <div id="home-favorites-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+                <p id="home-favorites-empty" class="text-xs text-lemu-textMuted py-3">Keine Favoriten vorhanden.</p>
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-sm font-medium">Alle Spiele (<span id="total-games-count">0</span>)</h2>
+                    <button type="button" id="btn-home-add-more" class="text-xs text-lemu-accent hover:underline cursor-pointer">+ Dateien sammeln</button>
+                </div>
+                <div id="home-all-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+            </div>
+        </section>
+
+        <section id="view-favorites" class="hidden pt-2">
+            <div id="favorites-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+            <p id="favorites-empty" class="hidden text-center text-sm text-lemu-textMuted py-20">Noch keine Favoriten gespeichert.</p>
+        </section>
+
+        <section id="view-systems" class="hidden pt-2 space-y-5">
+            <div id="system-detail-header" class="hidden items-center justify-between bg-lemu-card border border-lemu-border rounded-2xl p-3.5">
+                <div class="flex items-center gap-3">
+                    <button type="button" id="btn-close-system-filter" class="p-2 rounded-full hover:bg-lemu-cardHover cursor-pointer">‹</button>
+                    <div>
+                        <h3 id="system-detail-title" class="text-base font-semibold">System</h3>
+                        <p id="system-detail-subtitle" class="text-xs text-lemu-textMuted">0 Spiele</p>
+                    </div>
+                </div>
+                <button type="button" id="btn-system-add-rom" class="text-xs bg-lemu-accent text-lemu-accentDark font-semibold px-3.5 py-2 rounded-full cursor-pointer">+ Laden</button>
+            </div>
+            <div id="systems-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+            <div id="system-games-grid" class="hidden grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+        </section>
+
+        <section id="view-search" class="hidden pt-2">
+            <p id="search-placeholder" class="text-center text-sm text-lemu-textMuted py-28">Gib oben einen Spiel- oder Konsolennamen ein.</p>
+            <div id="search-results-grid" class="hidden grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+        </section>
+
+        <section id="view-settings" class="hidden pt-1 space-y-4">
+            <button type="button" id="btn-settings-back" class="text-xs text-lemu-accent hover:underline cursor-pointer">‹ Zurück zur Übersicht</button>
+
+            <div class="bg-lemu-surface border border-lemu-border rounded-2xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-semibold text-lemu-accent">Profile</h3>
+                    <button type="button" id="btn-create-profile" class="text-xs bg-lemu-accent text-lemu-accentDark font-semibold px-3 py-1.5 rounded-full cursor-pointer">+ Neues Profil</button>
+                </div>
+                <div id="profiles-list" class="space-y-2"></div>
+            </div>
+
+            <div class="bg-lemu-surface border border-lemu-border rounded-2xl p-4 space-y-3">
+                <h3 class="text-xs font-semibold text-lemu-accent">ROMs & Ordner</h3>
+                <button type="button" id="btn-settings-dir" class="w-full text-left py-2 hover:bg-lemu-card/60 rounded-xl px-2 cursor-pointer">
+                    <div class="text-sm">Ordner auswählen (File System API / Fallback)</div>
+                    <div id="settings-rom-dir" class="text-xs text-lemu-textMuted truncate">/Speicher/Emulated/0/ROMs</div>
+                </button>
+                <button type="button" id="btn-settings-files" class="w-full text-left py-2 hover:bg-lemu-card/60 rounded-xl px-2 cursor-pointer">
+                    <div class="text-sm">ROM- oder ZIP-Dateien sammeln</div>
+                    <div class="text-xs text-lemu-textMuted">Komplett laden ohne Chunk-Zerlegung</div>
+                </button>
+            </div>
+
+            <div class="bg-lemu-surface border border-lemu-border rounded-2xl p-4 space-y-4">
+                <h3 class="text-xs font-semibold text-lemu-accent">Emulation</h3>
+                <div class="flex items-center justify-between gap-4">
+                    <div><div class="text-sm">Auto-Save beim Beenden</div><div class="text-xs text-lemu-textMuted">Spielstand im Profil sichern</div></div>
+                    <label class="m3-switch"><input type="checkbox" id="opt-autosave" checked><span class="m3-slider"></span></label>
+                </div>
+                <div class="flex items-center justify-between gap-4">
+                    <div><div class="text-sm">Vibrieren bei Berührung</div><div class="text-xs text-lemu-textMuted">Haptisches Feedback</div></div>
+                    <label class="m3-switch"><input type="checkbox" id="opt-vibrate" checked><span class="m3-slider"></span></label>
+                </div>
+                <button type="button" id="btn-settings-filter" class="w-full text-left py-2 hover:bg-lemu-card/60 rounded-xl px-2 cursor-pointer">
+                    <div class="text-sm">Anzeigefilter</div>
+                    <div id="settings-filter-val" class="text-xs text-lemu-textMuted">Automatisch</div>
+                </button>
+                <button type="button" id="btn-settings-bios" class="w-full text-left py-2 hover:bg-lemu-card/60 rounded-xl px-2 cursor-pointer">
+                    <div class="text-sm">BIOS-Dateien</div>
+                    <div id="settings-bios-status" class="text-xs text-lemu-textMuted">Optional hochladen</div>
+                </button>
+                <button type="button" id="btn-settings-cores" class="w-full text-left py-2 hover:bg-lemu-card/60 rounded-xl px-2 cursor-pointer">
+                    <div class="text-sm">Kerne anzeigen</div>
+                    <div class="text-xs text-lemu-textMuted">Zugeordnete EmulatorJS-Cores</div>
+                </button>
+                <button type="button" id="btn-settings-storage" class="w-full text-left py-2 hover:bg-lemu-card/60 rounded-xl px-2 cursor-pointer">
+                    <div class="text-sm">Speicher-Info</div>
+                    <div class="text-xs text-lemu-textMuted">Quota & Hinweise für große Disc-Images</div>
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <nav class="fixed bottom-0 inset-x-0 z-30 bg-lemu-surface border-t border-lemu-border/60">
+        <div class="max-w-4xl mx-auto grid grid-cols-4 h-[74px] items-center px-2">
+            <button type="button" data-nav="home" class="nav-item active flex flex-col items-center gap-1 cursor-pointer">
+                <div class="nav-pill w-16 h-8 rounded-full flex items-center justify-center text-lemu-textMuted">⌂</div>
+                <span class="nav-label text-[11px] text-lemu-textMuted">Startseite</span>
+            </button>
+            <button type="button" data-nav="favorites" class="nav-item flex flex-col items-center gap-1 cursor-pointer">
+                <div class="nav-pill w-16 h-8 rounded-full flex items-center justify-center text-lemu-textMuted">♡</div>
+                <span class="nav-label text-[11px] text-lemu-textMuted">Favoriten</span>
+            </button>
+            <button type="button" data-nav="systems" class="nav-item flex flex-col items-center gap-1 cursor-pointer">
+                <div class="nav-pill w-16 h-8 rounded-full flex items-center justify-center text-lemu-textMuted">🎮</div>
+                <span class="nav-label text-[11px] text-lemu-textMuted">Systeme</span>
+            </button>
+            <button type="button" data-nav="search" class="nav-item flex flex-col items-center gap-1 cursor-pointer">
+                <div class="nav-pill w-16 h-8 rounded-full flex items-center justify-center text-lemu-textMuted">⌕</div>
+                <span class="nav-label text-[11px] text-lemu-textMuted">Suche</span>
+            </button>
+        </div>
+    </nav>
+
+    <div id="emulator-overlay">
+        <div class="bg-[#191A1F] border-b border-[#2E3138] px-4 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <button type="button" id="btn-exit-emulator" class="bg-[#2A2D35] text-white text-xs px-3 py-1.5 rounded-full cursor-pointer">‹ Beenden</button>
+                <div class="min-w-0">
+                    <div id="emu-game-title" class="text-sm font-semibold truncate">Spiel</div>
+                    <div id="emu-game-system" class="text-[11px] text-lemu-accent truncate">System</div>
+                </div>
+            </div>
+            <button type="button" id="btn-fullscreen-emulator" class="px-3 py-1.5 rounded-full bg-[#2A2D35] text-xs cursor-pointer">Vollbild</button>
+        </div>
+        <div id="emulator-viewport" class="relative flex-1 w-full h-full bg-black flex items-center justify-center overflow-hidden">
+            <div id="game-container" class="w-full h-full"></div>
+        </div>
+    </div>
+
+    <div id="modal-backdrop" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 items-center justify-center p-4">
+        <div class="bg-lemu-surface border border-lemu-border rounded-3xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 id="modal-title" class="text-lg font-semibold">Titel</h3>
+                <button type="button" id="btn-modal-close" class="p-1.5 rounded-full hover:bg-lemu-card text-lemu-textMuted cursor-pointer">✕</button>
+            </div>
+            <div id="modal-content" class="text-sm text-lemu-textMuted space-y-3 max-h-[65vh] overflow-y-auto"></div>
+            <div id="modal-footer" class="flex justify-end gap-2 pt-2"></div>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-[#2E3138] text-white text-xs px-4 py-2.5 rounded-full opacity-0 pointer-events-none transition-opacity"></div>
+
+    <script>
+        const SYSTEMS = {
+            gba: { id: 'gba', name: 'Game Boy Advance', short: 'GBA', vendor: 'Nintendo', color: '#7CB342', core: 'gba', extensions: ['gba'] },
+            snes: { id: 'snes', name: 'Super Nintendo', short: 'SNES', vendor: 'Nintendo', color: '#C66943', core: 'snes', extensions: ['sfc', 'smc'] },
+            nes: { id: 'nes', name: 'Nintendo (NES)', short: 'NES', vendor: 'Nintendo', color: '#D32F2F', core: 'nes', extensions: ['nes', 'unf', 'unif'] },
+            gbc: { id: 'gbc', name: 'Game Boy Color', short: 'GBC', vendor: 'Nintendo', color: '#8E24AA', core: 'gb', extensions: ['gbc'] },
+            gb: { id: 'gb', name: 'Game Boy', short: 'GB', vendor: 'Nintendo', color: '#558B2F', core: 'gb', extensions: ['gb'] },
+            nds: { id: 'nds', name: 'Nintendo DS', short: 'NDS', vendor: 'Nintendo', color: '#0288D1', core: 'nds', extensions: ['nds'] },
+            n64: { id: 'n64', name: 'Nintendo 64', short: 'N64', vendor: 'Nintendo', color: '#00897B', core: 'n64', extensions: ['n64', 'z64', 'v64'] },
+            virtualboy: { id: 'virtualboy', name: 'Virtual Boy', short: 'VB', vendor: 'Nintendo', color: '#C62828', core: 'vb', extensions: ['vb', 'vboy'] },
+            psx: { id: 'psx', name: 'PlayStation 1', short: 'PS1', vendor: 'Sony', color: '#5E35B1', core: 'psx', extensions: ['bin', 'iso', 'pbp', 'cue', 'chd'] },
+            psp: { id: 'psp', name: 'Sony PSP', short: 'PSP', vendor: 'Sony', color: '#3949AB', core: 'psp', extensions: ['cso'] },
+            sega: { id: 'sega', name: 'Sega Mega Drive', short: 'MD', vendor: 'Sega', color: '#1976D2', core: 'segaMD', extensions: ['md', 'gen', 'smd'] },
+            sms: { id: 'sms', name: 'Master System', short: 'SMS', vendor: 'Sega', color: '#0277BD', core: 'sms', extensions: ['sms'] },
+            gg: { id: 'gg', name: 'Game Gear', short: 'GG', vendor: 'Sega', color: '#00838F', core: 'gg', extensions: ['gg'] },
+            sega32x: { id: 'sega32x', name: 'Sega 32X', short: '32X', vendor: 'Sega', color: '#1565C0', core: 'sega32X', extensions: ['32x'] },
+            saturn: { id: 'saturn', name: 'Sega Saturn', short: 'SAT', vendor: 'Sega', color: '#283593', core: 'saturn', extensions: ['ccd', 'mds'] },
+            dreamcast: { id: 'dreamcast', name: 'Dreamcast', short: 'DC', vendor: 'Sega', color: '#EF6C00', core: 'dreamcast', extensions: ['cdi', 'gdi'] },
+            atari2600: { id: 'atari2600', name: 'Atari 2600', short: '2600', vendor: 'Atari', color: '#6D4C41', core: 'atari2600', extensions: ['a26'] },
+            atari5200: { id: 'atari5200', name: 'Atari 5200', short: '5200', vendor: 'Atari', color: '#455A64', core: 'atari5200', extensions: ['a52'] },
+            atari7800: { id: 'atari7800', name: 'Atari 7800', short: '7800', vendor: 'Atari', color: '#546E7A', core: 'atari7800', extensions: ['a78'] },
+            jaguar: { id: 'jaguar', name: 'Atari Jaguar', short: 'JAG', vendor: 'Atari', color: '#B71C1C', core: 'virtualjaguar', extensions: ['j64', 'jag'] },
+            lynx: { id: 'lynx', name: 'Atari Lynx', short: 'LYNX', vendor: 'Atari', color: '#37474F', core: 'handy', extensions: ['lnx'] },
+            pce: { id: 'pce', name: 'PC Engine', short: 'PCE', vendor: 'NEC', color: '#D84315', core: 'pce', extensions: ['pce'] },
+            arcade: { id: 'arcade', name: 'Arcade / FBNeo', short: 'ARC', vendor: 'Arcade', color: '#F57C00', core: 'fbneo', extensions: ['7z'] },
+            neogeo: { id: 'neogeo', name: 'Neo Geo', short: 'NEO', vendor: 'SNK', color: '#E65100', core: 'fbneo', extensions: ['neo'] },
+            ngp: { id: 'ngp', name: 'Neo Geo Pocket', short: 'NGP', vendor: 'SNK', color: '#AD1457', core: 'ngp', extensions: ['ngp', 'ngc'] },
+            wonderswan: { id: 'wonderswan', name: 'WonderSwan', short: 'WS', vendor: 'Bandai', color: '#00695C', core: 'ws', extensions: ['ws', 'wsc'] },
+            '3do': { id: '3do', name: 'Panasonic 3DO', short: '3DO', vendor: '3DO', color: '#283593', core: 'opera', extensions: ['3do'] },
+            coleco: { id: 'coleco', name: 'ColecoVision', short: 'COL', vendor: 'Coleco', color: '#6A1B9A', core: 'coleco', extensions: ['col'] }
+        };
+
+        const DB_NAME = 'LemuroidStyleDB_v3';
+        let db = null;
+        let activeRomUrl = null;
+        let activeRomId = null;
+
+        const state = {
+            tab: 'home',
+            systemFilter: null,
+            activeProfileId: 'p1',
+            profiles: [{ id: 'p1', name: 'Spieler 1', favorites: [], recent: [], settings: { autoSave: true, vibrate: true, filter: 'Automatisch' } }],
+            roms: [],
+            bios: [],
+            staged: [],
+            stagedIdx: 0,
+            dirLabel: '/Speicher/Emulated/0/ROMs'
+        };
+
+        function openDB() {
+            return new Promise((res) => {
+                if (!('indexedDB' in window)) return res(null);
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = (e) => {
+                    const d = e.target.result;
+                    if (!d.objectStoreNames.contains('games')) d.createObjectStore('games', { keyPath: 'id' });
+                    if (!d.objectStoreNames.contains('profiles')) d.createObjectStore('profiles', { keyPath: 'id' });
+                    if (!d.objectStoreNames.contains('bios')) d.createObjectStore('bios', { keyPath: 'id' });
+                };
+                req.onsuccess = (e) => { db = e.target.result; res(db); };
+                req.onerror = () => res(null);
+            });
+        }
+        function putDB(store, val) {
+            return new Promise((res) => {
+                if (!db) return res();
+                try {
+                    const tx = db.transaction(store, 'readwrite');
+                    tx.objectStore(store).put(val);
+                    tx.oncomplete = () => res();
+                    tx.onerror = () => res();
+                } catch (_) { res(); }
+            });
+        }
+        function delDB(store, key) {
+            return new Promise((res) => {
+                if (!db) return res();
+                try {
+                    const tx = db.transaction(store, 'readwrite');
+                    tx.objectStore(store).delete(key);
+                    tx.oncomplete = () => res();
+                    tx.onerror = () => res();
+                } catch (_) { res(); }
+            });
+        }
+        function allDB(store) {
+            return new Promise((res) => {
+                if (!db) return res([]);
+                try {
+                    const tx = db.transaction(store, 'readonly');
+                    const req = tx.objectStore(store).getAll();
+                    req.onsuccess = () => res(req.result || []);
+                    req.onerror = () => res([]);
+                } catch (_) { res([]); }
+            });
+        }
+
+        function toast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.remove('opacity-0');
+            clearTimeout(window._t);
+            window._t = setTimeout(() => el.classList.add('opacity-0'), 2600);
+        }
+        function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+        function profile() { return state.profiles.find(p => p.id === state.activeProfileId) || state.profiles[0]; }
+        function detectSystem(filename) {
+            const low = String(filename || '').toLowerCase();
+            const ext = low.includes('.') ? low.split('.').pop() : '';
+            if (low.includes('psp')) return SYSTEMS.psp;
+            if (low.includes('dreamcast')) return SYSTEMS.dreamcast;
+            if (low.includes('saturn')) return SYSTEMS.saturn;
+            if (low.includes('32x')) return SYSTEMS.sega32x;
+            for (const s of Object.values(SYSTEMS)) if (s.extensions.includes(ext)) return s;
+            return SYSTEMS.psx;
+        }
+        function cleanTitle(name) { return String(name || 'Spiel').replace(/\.[^/.]+$/, '').replace(/_/g, ' ').trim(); }
+
+        function openModal(title, html, buttons = []) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-content').innerHTML = html;
+            const footer = document.getElementById('modal-footer');
+            footer.innerHTML = '';
+            buttons.forEach(b => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = b.label;
+                btn.className = b.className;
+                btn.addEventListener('click', b.onClick);
+                footer.appendChild(btn);
+            });
+            document.getElementById('modal-backdrop').classList.add('is-open');
+        }
+        function closeModal() { document.getElementById('modal-backdrop').classList.remove('is-open'); }
+
+        async function pickFolderSmart() {
+            if (typeof window.showDirectoryPicker === 'function') {
+                try {
+                    const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+                    const files = [];
+                    async function walk(handle, prefix) {
+                        for await (const [name, entry] of handle.entries()) {
+                            if (entry.kind === 'file') {
+                                const f = await entry.getFile();
+                                Object.defineProperty(f, 'webkitRelativePath', { value: `${prefix}${name}`, configurable: true });
+                                files.push(f);
+                            } else if (entry.kind === 'directory') {
+                                await walk(entry, `${prefix}${name}/`);
+                            }
+                        }
+                    }
+                    await walk(dirHandle, `${dirHandle.name}/`);
+                    state.dirLabel = `/Ordner/${dirHandle.name}`;
+                    document.getElementById('settings-rom-dir').textContent = state.dirLabel;
+                    addToStaging(files);
+                    return;
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                    toast('Ordner-API nicht verfügbar – nutze Fallback');
+                }
+            }
+            const inp = document.getElementById('rom-folder-input');
+            inp.value = '';
+            inp.click();
+        }
+
+        function addToStaging(fileList) {
+            if (!fileList || !fileList.length) return;
+            const firstRel = fileList[0].webkitRelativePath;
+            if (firstRel && firstRel.includes('/')) {
+                state.dirLabel = `/Ordner/${firstRel.split('/')[0]}`;
+                document.getElementById('settings-rom-dir').textContent = state.dirLabel;
+            }
+            let added = 0;
+            for (const f of Array.from(fileList)) {
+                if (!f || f.size <= 0) continue;
+                if (!state.staged.some(x => x.file.name === f.name && x.file.size === f.size)) {
+                    state.staged.push({ file: f, checked: true });
+                    added++;
+                }
+            }
+            renderStaging();
+            if (added > 0) toast(`${added} Datei(en) gesammelt`);
+        }
+
+        function renderStaging() {
+            const bar = document.getElementById('staging-bar');
+            if (!state.staged.length) { bar.classList.add('hidden'); return; }
+            bar.classList.remove('hidden');
+            state.stagedIdx = Math.max(0, Math.min(state.stagedIdx, state.staged.length - 1));
+            const active = state.staged.filter(x => x.checked).length;
+            document.getElementById('staging-count-badge').textContent = `${active}/${state.staged.length} aktiv`;
+            document.getElementById('staging-active-label').textContent = state.staged[state.stagedIdx].file.name;
+            const row = document.getElementById('staging-chips-row');
+            row.innerHTML = '';
+            state.staged.forEach((item, i) => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = `px-3 py-1.5 rounded-full border text-xs shrink-0 cursor-pointer ${i === state.stagedIdx ? 'bg-[#2B3042] border-lemu-accent text-white' : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted'}`;
+                chip.textContent = `${item.checked ? '●' : '○'} ${item.file.name}`;
+                chip.addEventListener('click', () => { item.checked = !item.checked; state.stagedIdx = i; renderStaging(); });
+                row.appendChild(chip);
+            });
+        }
+
+        async function commitStaging() {
+            const chosen = state.staged.filter(x => x.checked);
+            if (!chosen.length) return toast('Keine Datei aktiv');
+            const wrap = document.getElementById('staging-progress-wrap');
+            const bar = document.getElementById('staging-progress-bar');
+            const txt = document.getElementById('staging-progress-text');
+            const pctEl = document.getElementById('staging-progress-pct');
+            wrap.classList.remove('hidden');
+            let count = 0;
+
+            for (let i = 0; i < chosen.length; i++) {
+                const file = chosen[i].file;
+                const pct = Math.round(((i + 0.5) / chosen.length) * 100);
+                bar.style.width = `${pct}%`; pctEl.textContent = `${pct}%`; txt.textContent = file.name;
+                await new Promise(r => setTimeout(r, 10));
+
+                const low = file.name.toLowerCase();
+                if (low.endsWith('.zip') && typeof JSZip !== 'undefined' && file.size < 180 * 1024 * 1024) {
+                    try {
+                        const zip = await JSZip.loadAsync(file);
+                        const entries = Object.values(zip.files).filter(z => !z.dir && !z.name.startsWith('__MACOSX'));
+                        const romEntry = entries.find(z => !/\.(txt|nfo|jpg|png|cue)$/i.test(z.name)) || entries[0];
+                        if (romEntry) {
+                            const blob = await romEntry.async('blob');
+                            await saveWholeFile(new File([blob], romEntry.name.split('/').pop()));
+                            count++;
+                            continue;
+                        }
+                    } catch (_) {}
+                }
+                await saveWholeFile(file);
+                count++;
+            }
+            bar.style.width = '100%'; pctEl.textContent = '100%';
+            state.staged = [];
+            renderStaging();
+            wrap.classList.add('hidden');
+            renderAll();
+            toast(`${count} Spiel(e) komplett geladen`);
+        }
+
+        async function saveWholeFile(file) {
+            const sys = detectSystem(file.name);
+            const rec = {
+                id: `rom_${sys.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                title: cleanTitle(file.name),
+                filename: file.name,
+                systemId: sys.id,
+                systemName: sys.name,
+                vendor: sys.vendor,
+                core: sys.core,
+                size: file.size,
+                blob: file
+            };
+            state.roms.unshift(rec);
+            await putDB('games', rec);
+        }
+
+        function createCard(rom) {
+            const p = profile();
+            const isFav = (p.favorites || []).includes(rom.id);
+            const sys = SYSTEMS[rom.systemId] || SYSTEMS.psx;
+            const card = document.createElement('div');
+            card.className = 'bg-lemu-card hover:bg-lemu-cardHover rounded-2xl border border-lemu-border/60 overflow-hidden flex flex-col cursor-pointer';
+            card.innerHTML = `
+                <div class="relative aspect-square w-full flex items-center justify-center text-2xl font-bold text-white" style="background:${sys.color}">
+                    <span>${esc(sys.short)}</span>
+                    <button type="button" data-fav class="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/55 text-white text-xs cursor-pointer">${isFav ? '♥' : '♡'}</button>
+                    <button type="button" data-core title="Core ändern" class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/65 text-[10px] text-lemu-accent cursor-pointer">${esc(rom.core)}</button>
+                </div>
+                <div class="p-3 flex-1 flex flex-col justify-between gap-2">
+                    <div class="text-[13px] font-medium line-clamp-2">${esc(rom.title)}</div>
+                    <div class="flex items-center justify-between text-[11px] text-lemu-textMuted">
+                        <span>${(rom.size / (1024 * 1024)).toFixed(1)} MB</span>
+                        <button type="button" data-del class="hover:text-rose-400 cursor-pointer">✕</button>
+                    </div>
+                </div>
+            `;
+            card.querySelector('[data-fav]').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                p.favorites = p.favorites || [];
+                const idx = p.favorites.indexOf(rom.id);
+                if (idx >= 0) p.favorites.splice(idx, 1); else p.favorites.unshift(rom.id);
+                await putDB('profiles', p);
+                renderAll();
+            });
+            card.querySelector('[data-core]').addEventListener('click', (e) => {
+                e.stopPropagation();
+                const cores = ['gba', 'snes', 'nes', 'gb', 'nds', 'n64', 'psx', 'psp', 'segaMD', 'fbneo', 'dreamcast', 'saturn'];
+                openModal('Core überschreiben', cores.map(c => `<button type="button" class="w-full text-left px-3 py-2 rounded-xl bg-lemu-card hover:bg-lemu-cardHover text-xs text-white mb-1 cursor-pointer" data-pick="${c}">${c}</button>`).join(''));
+                document.querySelectorAll('#modal-content [data-pick]').forEach(b => b.addEventListener('click', async () => {
+                    rom.core = b.dataset.pick;
+                    await putDB('games', rom);
+                    closeModal();
+                    renderAll();
+                    toast(`Core: ${rom.core}`);
+                }));
+            });
+            card.querySelector('[data-del]').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                state.roms = state.roms.filter(r => r.id !== rom.id);
+                await delDB('games', rom.id);
+                renderAll();
+                toast('Entfernt');
+            });
+            card.addEventListener('click', () => launchGame(rom.id));
+            return card;
+        }
+
+        async function launchGame(romId) {
+            const rom = state.roms.find(r => r.id === romId);
+            if (!rom) return;
+            const p = profile();
+            p.recent = [rom.id, ...(p.recent || []).filter(id => id !== rom.id)].slice(0, 12);
+            await putDB('profiles', p);
+            activeRomId = rom.id;
+
+            const overlay = document.getElementById('emulator-overlay');
+            const container = document.getElementById('game-container');
+            document.getElementById('emu-game-title').textContent = rom.title;
+            document.getElementById('emu-game-system').textContent = `${rom.systemName} • Core: ${rom.core}`;
+            container.className = 'w-full h-full relative';
+            if (p.settings?.filter === 'CRT Scanlines') container.classList.add('filter-crt');
+            if (p.settings?.filter === 'LCD Raster') container.classList.add('filter-lcd');
+
+            if (activeRomUrl) URL.revokeObjectURL(activeRomUrl);
+            const blob = rom.blob instanceof Blob ? rom.blob : new Blob([rom.blob]);
+            activeRomUrl = URL.createObjectURL(blob);
+
+            container.innerHTML = '<div id="ejs-player" class="w-full h-full"></div>';
+            overlay.classList.add('active');
+
+            window.EJS_player = '#ejs-player';
+            window.EJS_core = rom.core;
+            window.EJS_gameName = rom.title;
+            window.EJS_gameUrl = activeRomUrl;
+            window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+            window.EJS_startOnLoaded = true;
+            window.EJS_language = 'de';
+            const old = document.getElementById('ejs-loader');
+            if (old) old.remove();
+            const s = document.createElement('script');
+            s.id = 'ejs-loader';
+            s.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';
+            document.body.appendChild(s);
+        }
+
+        function exitEmulator() {
+            document.getElementById('emulator-overlay').classList.remove('active');
+            document.getElementById('game-container').innerHTML = '';
+            if (activeRomUrl) { URL.revokeObjectURL(activeRomUrl); activeRomUrl = null; }
+            activeRomId = null;
+            renderAll();
+        }
+
+        function renderAll() {
+            const p = profile();
+            document.getElementById('header-profile-name').textContent = p.name;
+            document.getElementById('header-profile-avatar').textContent = p.name.slice(0, 2).toUpperCase();
+            document.getElementById('empty-library-banner').classList.toggle('hidden', state.roms.length > 0);
+            document.getElementById('total-games-count').textContent = state.roms.length;
+
+            const recentRoms = (p.recent || []).map(id => state.roms.find(r => r.id === id)).filter(Boolean);
+            const favRoms = (p.favorites || []).map(id => state.roms.find(r => r.id === id)).filter(Boolean);
+
+            const fill = (id, list) => { const el = document.getElementById(id); el.innerHTML = ''; list.forEach(r => el.appendChild(createCard(r))); };
+            fill('home-recent-grid', recentRoms.slice(0, 8));
+            document.getElementById('home-recent-empty').classList.toggle('hidden', recentRoms.length > 0);
+            fill('home-favorites-grid', favRoms.slice(0, 8));
+            document.getElementById('home-favorites-empty').classList.toggle('hidden', favRoms.length > 0);
+            fill('home-all-grid', state.roms);
+            fill('favorites-grid', favRoms);
+            document.getElementById('favorites-empty').classList.toggle('hidden', favRoms.length > 0);
+
+            const sysGrid = document.getElementById('systems-grid');
+            sysGrid.innerHTML = '';
+            Object.values(SYSTEMS).forEach(s => {
+                const n = state.roms.filter(r => r.systemId === s.id).length;
+                const tile = document.createElement('div');
+                tile.className = 'bg-lemu-card hover:bg-lemu-cardHover rounded-2xl border border-lemu-border/60 overflow-hidden cursor-pointer';
+                tile.innerHTML = `<div class="aspect-square flex items-center justify-center text-2xl font-bold text-white" style="background:${s.color}">${s.short}</div><div class="p-3"><div class="text-sm font-medium">${esc(s.name)}</div><div class="text-xs text-lemu-textMuted">${n} Spiele</div></div>`;
+                tile.addEventListener('click', () => {
+                    state.systemFilter = s.id;
+                    document.getElementById('systems-grid').classList.add('hidden');
+                    const hdr = document.getElementById('system-detail-header');
+                    hdr.classList.remove('hidden'); hdr.classList.add('flex');
+                    document.getElementById('system-detail-title').textContent = s.name;
+                    const matches = state.roms.filter(r => r.systemId === s.id);
+                    document.getElementById('system-detail-subtitle').textContent = `${matches.length} Spiele`;
+                    const g = document.getElementById('system-games-grid');
+                    g.classList.remove('hidden'); g.innerHTML = '';
+                    matches.forEach(r => g.appendChild(createCard(r)));
+                });
+                sysGrid.appendChild(tile);
+            });
+
+            const profList = document.getElementById('profiles-list');
+            profList.innerHTML = '';
+            state.profiles.forEach(pr => {
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between p-3 rounded-xl border ${pr.id === p.id ? 'border-lemu-accent bg-[#252936]' : 'border-lemu-border bg-lemu-card'}`;
+                row.innerHTML = `<span class="text-sm">${esc(pr.name)}</span><button type="button" class="text-xs px-3 py-1 rounded-full bg-[#2E323D] cursor-pointer">${pr.id === p.id ? 'Aktiv' : 'Wechseln'}</button>`;
+                row.querySelector('button').addEventListener('click', () => { state.activeProfileId = pr.id; renderAll(); });
+                profList.appendChild(row);
+            });
+        }
+
+        function nav(tab) {
+            state.tab = tab;
+            document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === tab));
+            ['home', 'favorites', 'systems', 'search', 'settings'].forEach(v => document.getElementById(`view-${v}`).classList.toggle('hidden', v !== tab));
+            const isSearch = tab === 'search';
+            document.getElementById('header-title-container').classList.toggle('hidden', isSearch);
+            document.getElementById('header-search-container').classList.toggle('hidden', !isSearch);
+            renderAll();
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            await openDB();
+            const profs = await allDB('profiles');
+            if (profs.length) state.profiles = profs;
+            state.roms = await allDB('games');
+            state.bios = await allDB('bios');
+
+            document.querySelectorAll('.nav-item').forEach(b => b.addEventListener('click', () => nav(b.dataset.nav)));
+            document.getElementById('settings-btn').addEventListener('click', () => nav('settings'));
+            document.getElementById('btn-header-profile').addEventListener('click', () => nav('settings'));
+            document.getElementById('btn-settings-back').addEventListener('click', () => nav('home'));
+            document.getElementById('btn-top-add-rom').addEventListener('click', () => { const i = document.getElementById('rom-file-input'); i.value = ''; i.click(); });
+            document.getElementById('btn-banner-pick-rom').addEventListener('click', () => { const i = document.getElementById('rom-file-input'); i.value = ''; i.click(); });
+            document.getElementById('btn-home-add-more').addEventListener('click', () => { const i = document.getElementById('rom-file-input'); i.value = ''; i.click(); });
+            document.getElementById('btn-staging-add-more').addEventListener('click', () => { const i = document.getElementById('rom-file-input'); i.value = ''; i.click(); });
+            document.getElementById('btn-banner-pick-folder').addEventListener('click', pickFolderSmart);
+            document.getElementById('btn-settings-dir').addEventListener('click', pickFolderSmart);
+            document.getElementById('btn-settings-files').addEventListener('click', () => { const i = document.getElementById('rom-file-input'); i.value = ''; i.click(); });
+
+            document.getElementById('rom-file-input').addEventListener('change', (e) => addToStaging(e.target.files));
+            document.getElementById('rom-folder-input').addEventListener('change', (e) => addToStaging(e.target.files));
+            document.getElementById('staging-prev').addEventListener('click', () => { state.stagedIdx = (state.stagedIdx - 1 + state.staged.length) % state.staged.length; renderStaging(); });
+            document.getElementById('btn-staging-prev').addEventListener('click', () => { state.stagedIdx = (state.stagedIdx - 1 + state.staged.length) % state.staged.length; renderStaging(); });
+            document.getElementById('btn-staging-next').addEventListener('click', () => { state.stagedIdx = (state.stagedIdx + 1) % state.staged.length; renderStaging(); });
+            document.getElementById('btn-staging-cancel').addEventListener('click', () => { state.staged = []; renderStaging(); });
+            document.getElementById('btn-staging-done').addEventListener('click', commitStaging);
+
+            document.getElementById('btn-close-system-filter').addEventListener('click', () => {
+                state.systemFilter = null;
+                document.getElementById('system-detail-header').classList.add('hidden');
+                document.getElementById('system-detail-header').classList.remove('flex');
+                document.getElementById('system-games-grid').classList.add('hidden');
+                document.getElementById('systems-grid').classList.remove('hidden');
+            });
+
+            document.getElementById('search-input').addEventListener('input', (e) => {
+                const q = e.target.value.trim().toLowerCase();
+                const grid = document.getElementById('search-results-grid');
+                const ph = document.getElementById('search-placeholder');
+                grid.classList.toggle('hidden', !q);
+                ph.classList.toggle('hidden', !!q);
+                grid.innerHTML = '';
+                state.roms.filter(r => r.title.toLowerCase().includes(q) || r.systemName.toLowerCase().includes(q)).forEach(r => grid.appendChild(createCard(r)));
+            });
+
+            document.getElementById('btn-create-profile').addEventListener('click', () => {
+                openModal('Neues Profil', '<input id="p-name" class="w-full bg-lemu-card border border-lemu-border rounded-xl px-3 py-2 text-sm text-white" placeholder="Spieler 2">', [
+                    { label: 'Abbrechen', className: 'px-4 py-2 rounded-full bg-[#2A2D35] text-xs cursor-pointer', onClick: closeModal },
+                    { label: 'Anlegen', className: 'px-4 py-2 rounded-full bg-lemu-accent text-lemu-accentDark font-semibold text-xs cursor-pointer', onClick: async () => {
+                        const name = (document.getElementById('p-name').value || '').trim() || `Spieler ${state.profiles.length + 1}`;
+                        const p = { id: `p_${Date.now()}`, name, favorites: [], recent: [], settings: { autoSave: true, vibrate: true, filter: 'Automatisch' } };
+                        state.profiles.push(p); state.activeProfileId = p.id;
+                        await putDB('profiles', p); closeModal(); renderAll();
+                    }}
+                ]);
+            });
+
+            document.getElementById('btn-settings-filter').addEventListener('click', async () => {
+                const modes = ['Automatisch', 'CRT Scanlines', 'LCD Raster'];
+                const p = profile();
+                p.settings.filter = modes[(modes.indexOf(p.settings.filter || 'Automatisch') + 1) % modes.length];
+                document.getElementById('settings-filter-val').textContent = p.settings.filter;
+                await putDB('profiles', p); toast(`Filter: ${p.settings.filter}`);
+            });
+
+            document.getElementById('btn-settings-bios').addEventListener('click', () => { const i = document.getElementById('bios-file-input'); i.value = ''; i.click(); });
+            document.getElementById('bios-file-input').addEventListener('change', async (e) => {
+                for (const f of Array.from(e.target.files || [])) {
+                    const rec = { id: `bios_${f.name}`, name: f.name, data: await f.arrayBuffer() };
+                    state.bios.push(rec); await putDB('bios', rec);
+                }
+                document.getElementById('settings-bios-status').textContent = `${state.bios.length} BIOS gespeichert`;
+                toast('BIOS gespeichert');
+            });
+
+            document.getElementById('btn-settings-cores').addEventListener('click', () => {
+                openModal('Cores', Object.values(SYSTEMS).map(s => `<div class="flex justify-between py-1.5 border-b border-lemu-border/40 text-xs"><span>${esc(s.name)}</span><span class="text-lemu-accent font-mono">${s.core}</span></div>`).join(''), [
+                    { label: 'OK', className: 'px-4 py-2 rounded-full bg-lemu-accent text-lemu-accentDark text-xs font-semibold cursor-pointer', onClick: closeModal }
+                ]);
+            });
+
+            document.getElementById('btn-settings-storage').addEventListener('click', async () => {
+                const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
+                const mb = (state.roms.reduce((a, b) => a + (b.size || 0), 0) / (1024 * 1024)).toFixed(1);
+                openModal('Speicher-Info', `<p class="text-xs">Spiele: ${state.roms.length} (${mb} MB)</p><p class="text-xs">Browser-Quota: ${est ? `${(est.usage/1048576).toFixed(0)} / ${(est.quota/1048576).toFixed(0)} MB` : 'unbekannt'}</p><p class="text-xs text-amber-300">Hinweis: Große Disc-ROMs im WebView/APK am besten direkt vom Gerätespeicher/SD-Karte über eine native Brücke laden.</p>`, [
+                    { label: 'Schließen', className: 'px-4 py-2 rounded-full bg-lemu-accent text-lemu-accentDark text-xs font-semibold cursor-pointer', onClick: closeModal }
+                ]);
+            });
+
+            document.getElementById('btn-top-info').addEventListener('click', () => openModal('Info', '<p class="text-xs">Lemuroid-Style Web-Emulator ohne HTML5-Modus und ohne Chunk-Zerlegung.</p>', [{ label: 'OK', className: 'px-4 py-2 rounded-full bg-lemu-accent text-lemu-accentDark text-xs font-semibold cursor-pointer', onClick: closeModal }]));
+            document.getElementById('btn-exit-emulator').addEventListener('click', exitEmulator);
+            document.getElementById('btn-fullscreen-emulator').addEventListener('click', () => document.getElementById('emulator-overlay').requestFullscreen?.().catch(() => {}));
+            document.getElementById('btn-modal-close').addEventListener('click', closeModal);
+            document.getElementById('modal-backdrop').addEventListener('click', (e) => { if (e.target.id === 'modal-backdrop') closeModal(); });
+
+            const dz = document.getElementById('drop-zone');
+            dz.addEventListener('dragover', (e) => e.preventDefault());
+            dz.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) addToStaging(e.dataTransfer.files); });
+
+            renderAll();
+        });
+    </script>
+</body>
+</html>
