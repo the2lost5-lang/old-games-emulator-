@@ -1,0 +1,8 @@
+{
+  "appId": "com.example.oldgamesemulator",
+  "appName": "Old Games Emulator",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
