@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Old_Games_emulator.html – Lemuroid Style Emulator</title>
+    <title>Old Games Emulator</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -50,6 +50,28 @@
         input:checked + .m3-slider:before { transform: translateX(20px); width: 22px; height: 22px; left: 3px; bottom: 3px; background: #1A2B56; }
         .filter-crt::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,.28) 50%); background-size: 100% 3px; pointer-events: none; z-index: 10; }
         .filter-lcd::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(0,0,0,.25) 1px, transparent 0); background-size: 3px 3px; pointer-events: none; z-index: 10; }
+
+        /* Dual-Screen Nebeneinander-Layout */
+        .dual-screen-side-by-side #game-container {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            height: 100%;
+        }
+        .dual-screen-side-by-side.swap-screens #game-container {
+            flex-direction: row-reverse;
+        }
+        .dual-screen-side-by-side #ejs-player,
+        .dual-screen-side-by-side canvas {
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            object-fit: contain !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-lemu-bg text-lemu-text">
@@ -74,7 +96,7 @@
         </div>
     </header>
 
-    <input type="file" id="rom-file-input" multiple accept=".gba,.gbc,.gb,.nes,.unf,.unif,.sfc,.smc,.n64,.z64,.v64,.md,.gen,.smd,.bin,.iso,.cue,.chd,.cso,.pbp,.nds,.sms,.gg,.cdi,.gdi,.ccd,.mds,.32x,.3do,.col,.vb,.vboy,.a26,.a52,.a78,.j64,.jag,.lnx,.neo,.ngp,.ngc,.ws,.wsc,.pce,.7z,.zip,application/zip" class="hidden">
+    <input type="file" id="rom-file-input" multiple accept=".gba,.gbc,.gb,.nes,.unf,.unif,.sfc,.smc,.n64,.z64,.v64,.md,.gen,.smd,.bin,.iso,.cue,.chd,.cso,.pbp,.nds,.3ds,.cia,.sms,.gg,.cdi,.gdi,.ccd,.mds,.32x,.3do,.col,.vb,.vboy,.a26,.a52,.a78,.j64,.jag,.lnx,.neo,.ngp,.ngc,.ws,.wsc,.pce,.7z,.zip,application/zip" class="hidden">
     <input type="file" id="rom-folder-input" webkitdirectory directory multiple class="hidden">
     <input type="file" id="bios-file-input" multiple class="hidden">
 
@@ -109,7 +131,7 @@
             <div id="empty-library-banner" class="bg-lemu-card border border-lemu-border rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div class="space-y-1">
                     <h2 class="text-base font-semibold">Konsolen-ROMs & ZIPs laden</h2>
-                    <p class="text-xs text-lemu-textMuted">Dateien werden komplett ohne Zerlegen geladen. Für große Disc-Images (z. B. Ridge Racer) im Browser ggf. direkt per Ordner-Picker oder später in der APK nutzen.</p>
+                    <p class="text-xs text-lemu-textMuted">Dateien werden komplett ohne Zerlegen geladen. Falls ein Ordner-Dialog im WebView blockiert, nutze „Dateien wählen“ oder Drag & Drop.</p>
                 </div>
                 <div class="flex flex-wrap gap-2 w-full sm:w-auto">
                     <button type="button" id="btn-banner-pick-rom" class="flex-1 sm:flex-initial bg-lemu-accent text-lemu-accentDark font-semibold text-xs px-4 py-2.5 rounded-full cursor-pointer">Dateien wählen</button>
@@ -159,7 +181,7 @@
         </section>
 
         <section id="view-search" class="hidden pt-2">
-            <p id="search-placeholder" class="text-center text-sm text-lemu-textMuted py-28">Gib oben einen Spiel- oder Konsolennamen ein.</p>
+            <p id="search-placeholder" class="text-center text-sm text-lemu-textMuted py-28">Gib oben einen Spiel-, Datei- oder Konsolennamen ein.</p>
             <div id="search-results-grid" class="hidden grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
         </section>
 
@@ -177,7 +199,7 @@
             <div class="bg-lemu-surface border border-lemu-border rounded-2xl p-4 space-y-3">
                 <h3 class="text-xs font-semibold text-lemu-accent">ROMs & Ordner</h3>
                 <button type="button" id="btn-settings-dir" class="w-full text-left py-2 hover:bg-lemu-card/60 rounded-xl px-2 cursor-pointer">
-                    <div class="text-sm">Ordner auswählen (File System API / Fallback)</div>
+                    <div class="text-sm">Ordner auswählen</div>
                     <div id="settings-rom-dir" class="text-xs text-lemu-textMuted truncate">/Speicher/Emulated/0/ROMs</div>
                 </button>
                 <button type="button" id="btn-settings-files" class="w-full text-left py-2 hover:bg-lemu-card/60 rounded-xl px-2 cursor-pointer">
@@ -246,7 +268,11 @@
                     <div id="emu-game-system" class="text-[11px] text-lemu-accent truncate">System</div>
                 </div>
             </div>
-            <button type="button" id="btn-fullscreen-emulator" class="px-3 py-1.5 rounded-full bg-[#2A2D35] text-xs cursor-pointer">Vollbild</button>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" id="btn-toggle-dual" class="px-3 py-1.5 rounded-full bg-[#2A2D35] text-xs cursor-pointer">Nebeneinander</button>
+                <button type="button" id="btn-swap-screens" class="px-3 py-1.5 rounded-full bg-[#2A2D35] text-xs cursor-pointer">Tauschen</button>
+                <button type="button" id="btn-fullscreen-emulator" class="px-3 py-1.5 rounded-full bg-[#2A2D35] text-xs cursor-pointer">Vollbild</button>
+            </div>
         </div>
         <div id="emulator-viewport" class="relative flex-1 w-full h-full bg-black flex items-center justify-center overflow-hidden">
             <div id="game-container" class="w-full h-full"></div>
@@ -273,7 +299,8 @@
             nes: { id: 'nes', name: 'Nintendo (NES)', short: 'NES', vendor: 'Nintendo', color: '#D32F2F', core: 'nes', extensions: ['nes', 'unf', 'unif'] },
             gbc: { id: 'gbc', name: 'Game Boy Color', short: 'GBC', vendor: 'Nintendo', color: '#8E24AA', core: 'gb', extensions: ['gbc'] },
             gb: { id: 'gb', name: 'Game Boy', short: 'GB', vendor: 'Nintendo', color: '#558B2F', core: 'gb', extensions: ['gb'] },
-            nds: { id: 'nds', name: 'Nintendo DS', short: 'NDS', vendor: 'Nintendo', color: '#0288D1', core: 'nds', extensions: ['nds'] },
+            nds: { id: 'nds', name: 'Nintendo DS', short: 'NDS', vendor: 'Nintendo', color: '#0288D1', core: 'nds', extensions: ['nds'], dualScreen: true },
+            '3ds': { id: '3ds', name: 'Nintendo 3DS (begrenzt)', short: '3DS', vendor: 'Nintendo', color: '#AD1457', core: 'citra', extensions: ['3ds', 'cia'], dualScreen: true, webCoreNote: 'Web-Core im Browser/APK nur eingeschränkt unterstützt.' },
             n64: { id: 'n64', name: 'Nintendo 64', short: 'N64', vendor: 'Nintendo', color: '#00897B', core: 'n64', extensions: ['n64', 'z64', 'v64'] },
             virtualboy: { id: 'virtualboy', name: 'Virtual Boy', short: 'VB', vendor: 'Nintendo', color: '#C62828', core: 'vb', extensions: ['vb', 'vboy'] },
             psx: { id: 'psx', name: 'PlayStation 1', short: 'PS1', vendor: 'Sony', color: '#5E35B1', core: 'psx', extensions: ['bin', 'iso', 'pbp', 'cue', 'chd'] },
@@ -298,7 +325,7 @@
             coleco: { id: 'coleco', name: 'ColecoVision', short: 'COL', vendor: 'Coleco', color: '#6A1B9A', core: 'coleco', extensions: ['col'] }
         };
 
-        const DB_NAME = 'LemuroidStyleDB_v3';
+        const DB_NAME = 'LemuroidStyleDB_v5';
         let db = null;
         let activeRomUrl = null;
         let activeRomId = null;
@@ -312,21 +339,26 @@
             bios: [],
             staged: [],
             stagedIdx: 0,
-            dirLabel: '/Speicher/Emulated/0/ROMs'
+            dirLabel: '/Speicher/Emulated/0/ROMs',
+            dualSideBySide: false,
+            swapScreens: false
         };
 
         function openDB() {
             return new Promise((res) => {
                 if (!('indexedDB' in window)) return res(null);
-                const req = indexedDB.open(DB_NAME, 1);
-                req.onupgradeneeded = (e) => {
-                    const d = e.target.result;
-                    if (!d.objectStoreNames.contains('games')) d.createObjectStore('games', { keyPath: 'id' });
-                    if (!d.objectStoreNames.contains('profiles')) d.createObjectStore('profiles', { keyPath: 'id' });
-                    if (!d.objectStoreNames.contains('bios')) d.createObjectStore('bios', { keyPath: 'id' });
-                };
-                req.onsuccess = (e) => { db = e.target.result; res(db); };
-                req.onerror = () => res(null);
+                try {
+                    const req = indexedDB.open(DB_NAME, 1);
+                    req.onupgradeneeded = (e) => {
+                        const d = e.target.result;
+                        if (!d.objectStoreNames.contains('games')) d.createObjectStore('games', { keyPath: 'id' });
+                        if (!d.objectStoreNames.contains('profiles')) d.createObjectStore('profiles', { keyPath: 'id' });
+                        if (!d.objectStoreNames.contains('bios')) d.createObjectStore('bios', { keyPath: 'id' });
+                        if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'key' });
+                    };
+                    req.onsuccess = (e) => { db = e.target.result; res(db); };
+                    req.onerror = () => res(null);
+                } catch (_) { res(null); }
             });
         }
         function putDB(store, val) {
@@ -368,13 +400,14 @@
             el.textContent = msg;
             el.classList.remove('opacity-0');
             clearTimeout(window._t);
-            window._t = setTimeout(() => el.classList.add('opacity-0'), 2600);
+            window._t = setTimeout(() => el.classList.add('opacity-0'), 2800);
         }
         function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
         function profile() { return state.profiles.find(p => p.id === state.activeProfileId) || state.profiles[0]; }
         function detectSystem(filename) {
             const low = String(filename || '').toLowerCase();
             const ext = low.includes('.') ? low.split('.').pop() : '';
+            if (low.includes('3ds')) return SYSTEMS['3ds'];
             if (low.includes('psp')) return SYSTEMS.psp;
             if (low.includes('dreamcast')) return SYSTEMS.dreamcast;
             if (low.includes('saturn')) return SYSTEMS.saturn;
@@ -401,8 +434,37 @@
         }
         function closeModal() { document.getElementById('modal-backdrop').classList.remove('is-open'); }
 
+        function isAndroidWebView() {
+            const ua = navigator.userAgent || '';
+            return /Android/i.test(ua) && (/\bwv\b/i.test(ua) || window.Capacitor != null);
+        }
+
+        function applyDualScreenLayout(rom, forceSideBySide = null) {
+            const viewport = document.getElementById('emulator-viewport');
+            const sys = rom ? SYSTEMS[rom.systemId] : null;
+            const isDual = Boolean(sys && sys.dualScreen);
+            const enabled = forceSideBySide !== null ? forceSideBySide : isDual;
+            state.dualSideBySide = enabled;
+            viewport.classList.toggle('dual-screen-side-by-side', enabled);
+            viewport.classList.toggle('swap-screens', enabled && state.swapScreens);
+            const btn = document.getElementById('btn-toggle-dual');
+            if (btn) btn.textContent = enabled ? 'Einzeln' : 'Nebeneinander';
+        }
+
         async function pickFolderSmart() {
-            if (typeof window.showDirectoryPicker === 'function') {
+            // 1. Optionaler Native-Bridge-Hook für deine APK (z. B. Capacitor SAF-Ordnerpicker)
+            if (window.NativeRomBridge && typeof window.NativeRomBridge.pickFolder === 'function') {
+                try {
+                    const nativeFiles = await window.NativeRomBridge.pickFolder();
+                    if (Array.isArray(nativeFiles) && nativeFiles.length) {
+                        addToStaging(nativeFiles);
+                        return;
+                    }
+                } catch (_) {}
+            }
+
+            // 2. Browser File System Access API (nur außerhalb Android-WebView)
+            if (!isAndroidWebView() && typeof window.showDirectoryPicker === 'function') {
                 try {
                     const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
                     const files = [];
@@ -420,16 +482,29 @@
                     await walk(dirHandle, `${dirHandle.name}/`);
                     state.dirLabel = `/Ordner/${dirHandle.name}`;
                     document.getElementById('settings-rom-dir').textContent = state.dirLabel;
+                    await putDB('meta', { key: 'dirLabel', value: state.dirLabel });
                     addToStaging(files);
                     return;
                 } catch (err) {
                     if (err && err.name === 'AbortError') return;
-                    toast('Ordner-API nicht verfügbar – nutze Fallback');
                 }
             }
-            const inp = document.getElementById('rom-folder-input');
-            inp.value = '';
-            inp.click();
+
+            // 3. Fallback: webkitdirectory (falls WebView es durchlässt)
+            const folderInput = document.getElementById('rom-folder-input');
+            if (folderInput && ('webkitdirectory' in folderInput || 'directory' in folderInput)) {
+                try {
+                    folderInput.value = '';
+                    folderInput.click();
+                    return;
+                } catch (_) {}
+            }
+
+            // 4. Letzter Fallback: Mehrfach-Dateiauswahl
+            toast('WebView blockiert Ordner-Picker – Mehrfach-Dateiauswahl geöffnet.');
+            const fileInput = document.getElementById('rom-file-input');
+            fileInput.value = '';
+            fileInput.click();
         }
 
         function addToStaging(fileList) {
@@ -438,6 +513,7 @@
             if (firstRel && firstRel.includes('/')) {
                 state.dirLabel = `/Ordner/${firstRel.split('/')[0]}`;
                 document.getElementById('settings-rom-dir').textContent = state.dirLabel;
+                putDB('meta', { key: 'dirLabel', value: state.dirLabel });
             }
             let added = 0;
             for (const f of Array.from(fileList)) {
@@ -559,7 +635,7 @@
             });
             card.querySelector('[data-core]').addEventListener('click', (e) => {
                 e.stopPropagation();
-                const cores = ['gba', 'snes', 'nes', 'gb', 'nds', 'n64', 'psx', 'psp', 'segaMD', 'fbneo', 'dreamcast', 'saturn'];
+                const cores = ['gba', 'snes', 'nes', 'gb', 'nds', 'citra', 'n64', 'psx', 'psp', 'segaMD', 'fbneo', 'dreamcast', 'saturn'];
                 openModal('Core überschreiben', cores.map(c => `<button type="button" class="w-full text-left px-3 py-2 rounded-xl bg-lemu-card hover:bg-lemu-cardHover text-xs text-white mb-1 cursor-pointer" data-pick="${c}">${c}</button>`).join(''));
                 document.querySelectorAll('#modal-content [data-pick]').forEach(b => b.addEventListener('click', async () => {
                     rom.core = b.dataset.pick;
@@ -582,7 +658,10 @@
 
         async function launchGame(romId) {
             const rom = state.roms.find(r => r.id === romId);
-            if (!rom) return;
+            if (!rom || !rom.blob) return toast('ROM-Daten fehlen');
+            const sys = SYSTEMS[rom.systemId] || SYSTEMS.psx;
+            if (sys.webCoreNote) toast(sys.webCoreNote);
+
             const p = profile();
             p.recent = [rom.id, ...(p.recent || []).filter(id => id !== rom.id)].slice(0, 12);
             await putDB('profiles', p);
@@ -595,10 +674,18 @@
             container.className = 'w-full h-full relative';
             if (p.settings?.filter === 'CRT Scanlines') container.classList.add('filter-crt');
             if (p.settings?.filter === 'LCD Raster') container.classList.add('filter-lcd');
+            applyDualScreenLayout(rom);
 
-            if (activeRomUrl) URL.revokeObjectURL(activeRomUrl);
-            const blob = rom.blob instanceof Blob ? rom.blob : new Blob([rom.blob]);
-            activeRomUrl = URL.createObjectURL(blob);
+            if (activeRomUrl) {
+                try { URL.revokeObjectURL(activeRomUrl); } catch (_) {}
+                activeRomUrl = null;
+            }
+            try {
+                const blob = rom.blob instanceof Blob ? rom.blob : new Blob([rom.blob]);
+                activeRomUrl = URL.createObjectURL(blob);
+            } catch (_) {
+                return toast('Konnte ROM nicht laden');
+            }
 
             container.innerHTML = '<div id="ejs-player" class="w-full h-full"></div>';
             overlay.classList.add('active');
@@ -620,8 +707,12 @@
 
         function exitEmulator() {
             document.getElementById('emulator-overlay').classList.remove('active');
+            document.getElementById('emulator-viewport').classList.remove('dual-screen-side-by-side', 'swap-screens');
             document.getElementById('game-container').innerHTML = '';
-            if (activeRomUrl) { URL.revokeObjectURL(activeRomUrl); activeRomUrl = null; }
+            if (activeRomUrl) {
+                try { URL.revokeObjectURL(activeRomUrl); } catch (_) {}
+                activeRomUrl = null;
+            }
             activeRomId = null;
             renderAll();
         }
@@ -630,6 +721,7 @@
             const p = profile();
             document.getElementById('header-profile-name').textContent = p.name;
             document.getElementById('header-profile-avatar').textContent = p.name.slice(0, 2).toUpperCase();
+            document.getElementById('settings-rom-dir').textContent = state.dirLabel;
             document.getElementById('empty-library-banner').classList.toggle('hidden', state.roms.length > 0);
             document.getElementById('total-games-count').textContent = state.roms.length;
 
@@ -659,7 +751,7 @@
                     hdr.classList.remove('hidden'); hdr.classList.add('flex');
                     document.getElementById('system-detail-title').textContent = s.name;
                     const matches = state.roms.filter(r => r.systemId === s.id);
-                    document.getElementById('system-detail-subtitle').textContent = `${matches.length} Spiele`;
+                    document.getElementById('system-detail-subtitle').textContent = `${matches.length} Spiele${s.webCoreNote ? ' • ' + s.webCoreNote : ''}`;
                     const g = document.getElementById('system-games-grid');
                     g.classList.remove('hidden'); g.innerHTML = '';
                     matches.forEach(r => g.appendChild(createCard(r)));
@@ -673,7 +765,11 @@
                 const row = document.createElement('div');
                 row.className = `flex items-center justify-between p-3 rounded-xl border ${pr.id === p.id ? 'border-lemu-accent bg-[#252936]' : 'border-lemu-border bg-lemu-card'}`;
                 row.innerHTML = `<span class="text-sm">${esc(pr.name)}</span><button type="button" class="text-xs px-3 py-1 rounded-full bg-[#2E323D] cursor-pointer">${pr.id === p.id ? 'Aktiv' : 'Wechseln'}</button>`;
-                row.querySelector('button').addEventListener('click', () => { state.activeProfileId = pr.id; renderAll(); });
+                row.querySelector('button').addEventListener('click', async () => {
+                    state.activeProfileId = pr.id;
+                    await putDB('meta', { key: 'activeProfileId', value: pr.id });
+                    renderAll();
+                });
                 profList.appendChild(row);
             });
         }
@@ -692,6 +788,12 @@
             await openDB();
             const profs = await allDB('profiles');
             if (profs.length) state.profiles = profs;
+            const meta = await allDB('meta');
+            const activeMeta = meta.find(m => m.key === 'activeProfileId');
+            if (activeMeta && state.profiles.some(p => p.id === activeMeta.value)) state.activeProfileId = activeMeta.value;
+            const dirMeta = meta.find(m => m.key === 'dirLabel');
+            if (dirMeta && dirMeta.value) state.dirLabel = dirMeta.value;
+
             state.roms = await allDB('games');
             state.bios = await allDB('bios');
 
@@ -709,7 +811,6 @@
 
             document.getElementById('rom-file-input').addEventListener('change', (e) => addToStaging(e.target.files));
             document.getElementById('rom-folder-input').addEventListener('change', (e) => addToStaging(e.target.files));
-            document.getElementById('staging-prev').addEventListener('click', () => { state.stagedIdx = (state.stagedIdx - 1 + state.staged.length) % state.staged.length; renderStaging(); });
             document.getElementById('btn-staging-prev').addEventListener('click', () => { state.stagedIdx = (state.stagedIdx - 1 + state.staged.length) % state.staged.length; renderStaging(); });
             document.getElementById('btn-staging-next').addEventListener('click', () => { state.stagedIdx = (state.stagedIdx + 1) % state.staged.length; renderStaging(); });
             document.getElementById('btn-staging-cancel').addEventListener('click', () => { state.staged = []; renderStaging(); });
@@ -730,7 +831,12 @@
                 grid.classList.toggle('hidden', !q);
                 ph.classList.toggle('hidden', !!q);
                 grid.innerHTML = '';
-                state.roms.filter(r => r.title.toLowerCase().includes(q) || r.systemName.toLowerCase().includes(q)).forEach(r => grid.appendChild(createCard(r)));
+                state.roms.filter(r =>
+                    r.title.toLowerCase().includes(q) ||
+                    r.systemName.toLowerCase().includes(q) ||
+                    String(r.filename || '').toLowerCase().includes(q) ||
+                    String(r.core || '').toLowerCase().includes(q)
+                ).forEach(r => grid.appendChild(createCard(r)));
             });
 
             document.getElementById('btn-create-profile').addEventListener('click', () => {
@@ -740,7 +846,9 @@
                         const name = (document.getElementById('p-name').value || '').trim() || `Spieler ${state.profiles.length + 1}`;
                         const p = { id: `p_${Date.now()}`, name, favorites: [], recent: [], settings: { autoSave: true, vibrate: true, filter: 'Automatisch' } };
                         state.profiles.push(p); state.activeProfileId = p.id;
-                        await putDB('profiles', p); closeModal(); renderAll();
+                        await putDB('profiles', p);
+                        await putDB('meta', { key: 'activeProfileId', value: p.id });
+                        closeModal(); renderAll();
                     }}
                 ]);
             });
@@ -772,13 +880,22 @@
             document.getElementById('btn-settings-storage').addEventListener('click', async () => {
                 const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
                 const mb = (state.roms.reduce((a, b) => a + (b.size || 0), 0) / (1024 * 1024)).toFixed(1);
-                openModal('Speicher-Info', `<p class="text-xs">Spiele: ${state.roms.length} (${mb} MB)</p><p class="text-xs">Browser-Quota: ${est ? `${(est.usage/1048576).toFixed(0)} / ${(est.quota/1048576).toFixed(0)} MB` : 'unbekannt'}</p><p class="text-xs text-amber-300">Hinweis: Große Disc-ROMs im WebView/APK am besten direkt vom Gerätespeicher/SD-Karte über eine native Brücke laden.</p>`, [
+                openModal('Speicher-Info', `<p class="text-xs">Spiele: ${state.roms.length} (${mb} MB)</p><p class="text-xs">Browser-Quota: ${est ? `${(est.usage/1048576).toFixed(0)} / ${(est.quota/1048576).toFixed(0)} MB` : 'unbekannt'}</p><p class="text-xs text-amber-300">Hinweis: Große Disc-ROMs im WebView/APK am besten direkt vom Gerätespeicher/SD-Karte laden.</p>`, [
                     { label: 'Schließen', className: 'px-4 py-2 rounded-full bg-lemu-accent text-lemu-accentDark text-xs font-semibold cursor-pointer', onClick: closeModal }
                 ]);
             });
 
-            document.getElementById('btn-top-info').addEventListener('click', () => openModal('Info', '<p class="text-xs">Lemuroid-Style Web-Emulator ohne HTML5-Modus und ohne Chunk-Zerlegung.</p>', [{ label: 'OK', className: 'px-4 py-2 rounded-full bg-lemu-accent text-lemu-accentDark text-xs font-semibold cursor-pointer', onClick: closeModal }]));
+            document.getElementById('btn-top-info').addEventListener('click', () => openModal('Info', '<p class="text-xs">Lemuroid-Style Emulator ohne HTML5-Modus und ohne Chunk-Zerlegung, mit Dual-Screen-Nebeneinander & Native-Bridge-Hook.</p>', [{ label: 'OK', className: 'px-4 py-2 rounded-full bg-lemu-accent text-lemu-accentDark text-xs font-semibold cursor-pointer', onClick: closeModal }]));
             document.getElementById('btn-exit-emulator').addEventListener('click', exitEmulator);
+            document.getElementById('btn-toggle-dual').addEventListener('click', () => {
+                const rom = state.roms.find(r => r.id === activeRomId);
+                applyDualScreenLayout(rom, !state.dualSideBySide);
+            });
+            document.getElementById('btn-swap-screens').addEventListener('click', () => {
+                state.swapScreens = !state.swapScreens;
+                const rom = state.roms.find(r => r.id === activeRomId);
+                applyDualScreenLayout(rom, state.dualSideBySide || true);
+            });
             document.getElementById('btn-fullscreen-emulator').addEventListener('click', () => document.getElementById('emulator-overlay').requestFullscreen?.().catch(() => {}));
             document.getElementById('btn-modal-close').addEventListener('click', closeModal);
             document.getElementById('modal-backdrop').addEventListener('click', (e) => { if (e.target.id === 'modal-backdrop') closeModal(); });
